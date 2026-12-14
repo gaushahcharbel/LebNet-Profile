@@ -1,0 +1,81 @@
+{
+  "source": "https://www.linkedin.com/in/lebnet-synthetic-demo-member",
+  "provider": "Synthetic demo (not a live API response)",
+  "provider_id": "synthetic-demo-001",
+  "provider_updated_at": null,
+  "name": "Demo Member",
+  "aliases": [
+    "lebnet-synthetic-demo-member"
+  ],
+  "summary": "This fictional profile demonstrates the application without exposing actual member information.",
+  "headline": "Software Engineer | Fictional demonstration",
+  "location": "Example City",
+  "languages": [],
+  "certifications": [],
+  "provider_experience_months": null,
+  "skills": [
+    "Python",
+    "SQL",
+    "Data Analysis"
+  ],
+  "inferred_skills": [],
+  "skills_note": "Fictional demonstration skills; not collected from LinkedIn.",
+  "industries": [
+    "Software Development",
+    "IT Services"
+  ],
+  "experience": [
+    {
+      "organization": "Example Technology",
+      "position": "Software Engineer",
+      "industry": "Software Development",
+      "job_function": null,
+      "from": "2020-07",
+      "to": "2024-06",
+      "description": null,
+      "location": null,
+      "duration_months_provider": null
+    },
+    {
+      "organization": "Example Services",
+      "position": "Junior Developer",
+      "industry": "IT Services",
+      "job_function": null,
+      "from": "2018-06",
+      "to": "2020-06",
+      "description": null,
+      "location": null,
+      "duration_months_provider": null
+    }
+  ],
+  "education": [
+    {
+      "school": "Example University",
+      "degree": "Bachelor of Science",
+      "field": "Computer Science",
+      "from": "2014-09",
+      "to": "2018-05",
+      "description": null,
+      "activities": null
+    }
+  ],
+  "experience_duration": {
+    "known_months": 73,
+    "estimated_months": 73,
+    "missing_date_records": 0,
+    "approximate_records": 0,
+    "record_count": 2,
+    "as_of": "2026-12-14"
+  },
+  "education_duration": {
+    "known_months": 45,
+    "estimated_months": 45,
+    "missing_date_records": 0,
+    "approximate_records": 0,
+    "record_count": 1,
+    "as_of": "2026-12-14"
+  },
+  "years_category": "Between 5 and 10 years",
+  "experience_complete": true,
+  "approved": false
+}
