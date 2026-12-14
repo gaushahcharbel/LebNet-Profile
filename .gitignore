@@ -1,0 +1,45 @@
+# Member data, local database, and exports
+local_data/
+demo/
+exports/
+output/
+outputs/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.tsv
+*.json
+!sample_profile.json
+*.zip
+*.log
+*.bak
+
+# Credentials and local configuration
+.env
+.env.*
+*.pem
+*.key
+credentials*
+secrets*
+
+# Python and editor files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
