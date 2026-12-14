@@ -4,7 +4,7 @@ A browser-only, read-only viewer for saved LebNet community enrichment records. 
 
 ## Open the viewer
 
-Open the GitHub Pages site, or open `index.html` from a downloaded copy. Click **Open community data** and select your authorized community viewer JSON file. You can load multiple community files and switch between them in the dropdown. The fictional demo shows the interface with no private data. Imported records remain in the open tab; re-open the file after refreshing or closing it.
+Open the GitHub Pages site, or open `index.html` from a downloaded copy. Click **Open community data** and select your authorized community viewer JSON file. You can load multiple community files and switch between them in the dropdown. The fictional demo shows the interface with no private data. An authorized private unlocking link automatically loads an encrypted Boston snapshot; its decryption key is in the URL fragment and is never included in this repository. Imported records remain in the open tab; re-open the file after refreshing or closing it.
 
 **Privacy:** Do not commit real community exports, databases, profile JSON, or credentials to this public repository. The viewer runs locally in the browser with no API or data upload. A separate private JSON file must be supplied to each authorized reviewer. The fictional data is not a real member profile.
 
@@ -26,3 +26,7 @@ This is an offline conversion only: it matches the workbook and saved SQLite rec
 - `desktop/`: original V12 desktop source, optional offline export utility, and fictional fixtures/tests. No live data or keys are included.
 
 For the former Python collection workflow, see [desktop documentation](desktop/README.md). The online viewer intentionally omits fetch and Excel-write functions.
+
+## Protected automatic viewing
+
+A public visitor without the private unlocking link sees only the fictional demonstration. A private link uses AES-256-GCM authenticated encryption with a randomly generated key. The browser fetches only ciphertext from the same origin and decrypts it in memory. No credentials or plaintext member data are published. Treat the full unlocking link like a password: anyone possessing it can read the snapshot, and a leaked key cannot revoke access to copies already downloaded. Click Clear data to reset the viewer and remove the unlocking key from the address bar. The repository contains encrypted data parts only; authorized recipients should share the link privately.
