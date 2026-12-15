@@ -71,10 +71,9 @@ function buildSheets(dataset,reviews=new Map()){
     const jobStatus=recordGate(latestJob,true,p?.excel_restored), schoolStatus=recordGate(latestSchool,false,p?.excel_restored);
     const work=p?.experience_duration||{}, edu=p?.education_duration||{};
     const row={'ID':m.id,'First name':m.first_name,'Last name':m.last_name,'LinkedIn profile url':m.url||p?.source};
+    if(reviewed?.length)row[SKILLS_FIELD]=reviewed.join(', ');
     if(p){
       Object.assign(row,{'Summary':p.summary,'Headline':p.headline,[YEARS_FIELD]:p.years_category,'Industries:Industries':list(p.industries).join(', ')});
-      // A skills field is only populated after a human explicitly reviews the list.
-      if(reviewed?.length)row[SKILLS_FIELD]=reviewed.join(', ');
       for(const [record,map,status] of [[latestJob,JOB,jobStatus],[latestSchool,EDU,schoolStatus]]){
         if(!status.startsWith('Ready:'))continue;
         for(const [key,header] of Object.entries(map))row[header]=key==='from'||key==='to'?monthDate(record[key]):record[key];

@@ -1,6 +1,7 @@
 (function(root){
 'use strict';
 const excel=typeof module==='object'&&module.exports?require('./export.js'):root.LebNetExport;
+const manual=typeof module==='object'&&module.exports?require('./manual-review.js'):root.LebNetManual;
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
 const MAX_FILE=60*1024*1024,MAX_EXPANDED=200*1024*1024;
 const SKILLS='_e5916520_Skills';
@@ -80,11 +81,13 @@ function inspect(xml,shared){
   const headers=elements(rows[0][3]||'','c'),id=headers.filter(c=>cellValue(c,shared)==='ID'),skills=headers.filter(c=>cellValue(c,shared)===SKILLS);
   if(!id.length||!skills.length)return null;
   if(id.length!==1||skills.length!==1)throw Error('The workbook contains ambiguous ID or Skills columns.');
-  return {data:data[0],rows,idCol:column(attr(id[0][2],'r')),skillCol:column(attr(skills[0][2],'r'))};
+  const columns=new Map();for(const c of headers){const h=cellValue(c,shared);if(h)columns.set(h,[...(columns.get(h)||[]),column(attr(c[2],'r'))]);}
+  return {data:data[0],rows,idCol:column(attr(id[0][2],'r')),skillCol:column(attr(skills[0][2],'r')),columns};
 }
-function patchWorksheet(xml,info,shared,roster,reviews){
-  const {data,rows,idCol,skillCol}=info,seen=new Set(),changes=[];
-  let confirmed=0,removedShared=0;
+function patchWorksheet(xml,info,shared,roster,reviews,manualReviews){
+  const {data,rows,idCol,skillCol,columns}=info,seen=new Set(),changes=[];
+  const skillsApplied=[...reviews].some(([id,values])=>roster.has(id)&&excel.uniqueSkills(values).length);
+  let confirmed=0,manualConfirmed=0,removedShared=0;
   for(const row of rows.slice(1)){
     const body=row[3]||'',r=attr(row[2],'r'),cells=elements(body,'c');
     if(!r||!/^\d+$/.test(r))invalid();
@@ -97,34 +100,43 @@ function patchWorksheet(xml,info,shared,roster,reviews){
     if(seen.has(id))throw Error('The workbook contains duplicate member IDs.');
     seen.add(id);
     if(!roster.has(id))continue;
-    const reviewed=excel.uniqueSkills(reviews.get(id)),value=reviewed.join(', ');
-    if(value.length>32767)throw Error('A confirmed Skills cell exceeds Excel’s text limit.');
+    const reviewed=excel.uniqueSkills(reviews.get(id)),fields=manual.templateFields(manualReviews.get(id)),updates=new Map();
     if(reviewed.length)confirmed++;
-    const oldCells=cells.filter(c=>column(attr(c[2],'r'))===skillCol);
-    if(oldCells.length>1)invalid();
-    const old=oldCells[0];
-    if(old&&elements(old[3]||'','f').length)throw Error('The Skills column contains a formula; use a plain Hivebrite export.');
-    if(!old&&!value)continue;
-    if(old&&cellValue(old,shared)===value)continue;
-    const name=old?.[1]||idCells[0][1],prefix=name.slice(0,-1);
-    const attrs=old?withoutAttr(old[2],'t'):' r="'+skillCol+r+'"';
-    const replacement=value?('<'+name+attrs+' t="inlineStr"><'+prefix+'is><'+prefix+'t xml:space="preserve">'+escape(value)+'</'+prefix+'t></'+prefix+'is></'+name+'>'):('<'+name+attrs+'/>');
-    let updated;
-    if(old){if(attr(old[2],'t')==='s')removedShared++;updated=replaceAt(body,old.index,old[0].length,replacement);}
-    else{
-      const next=cells.find(c=>columnNumber(column(attr(c[2],'r')))>columnNumber(skillCol));
-      const last=cells[cells.length-1],at=next?next.index:last.index+last[0].length;
-      updated=replaceAt(body,at,0,replacement);
+    if(skillsApplied)updates.set(skillCol,reviewed.join(', '));
+    if(fields.size)manualConfirmed++;
+    for(const [header,value] of fields){
+      const cols=columns.get(header)||[];
+      if(cols.length!==1)throw Error('The original workbook is missing an unambiguous '+header+' column.');
+      updates.set(cols[0],value);
     }
-    changes.push([row.index,row[0].length,'<'+row[1]+row[2]+'>'+updated+'</'+row[1]+'>']);
+    let updated=body;
+    for(const [col,value] of updates){
+      if(value.length>32767)throw Error('A confirmed cell exceeds Excel’s text limit.');
+      const currentCells=elements(updated,'c'),oldCells=currentCells.filter(c=>column(attr(c[2],'r'))===col);
+      if(oldCells.length>1)invalid();
+      const old=oldCells[0];
+      if(old&&elements(old[3]||'','f').length)throw Error('A confirmed field contains a formula; use a plain Hivebrite export.');
+      if(!old&&!value)continue;
+      if(old&&cellValue(old,shared)===value)continue;
+      const name=old?.[1]||idCells[0][1],prefix=name.slice(0,-1);
+      const attrs=old?withoutAttr(old[2],'t'):' r="'+col+r+'"';
+      const replacement=value?('<'+name+attrs+' t="inlineStr"><'+prefix+'is><'+prefix+'t xml:space="preserve">'+escape(value)+'</'+prefix+'t></'+prefix+'is></'+name+'>'):('<'+name+attrs+'/>');
+      if(old){if(attr(old[2],'t')==='s')removedShared++;updated=replaceAt(updated,old.index,old[0].length,replacement);}
+      else{
+        const next=currentCells.find(c=>columnNumber(column(attr(c[2],'r')))>columnNumber(col));
+        const last=currentCells[currentCells.length-1],at=next?next.index:last.index+last[0].length;
+        updated=replaceAt(updated,at,0,replacement);
+      }
+    }
+    if(updated!==body)changes.push([row.index,row[0].length,'<'+row[1]+row[2]+'>'+updated+'</'+row[1]+'>']);
   }
   const missing=[...roster].filter(id=>!seen.has(id)).length,extra=[...seen].filter(id=>!roster.has(id)).length;
   if(missing||extra)throw Error('Template roster does not match the selected community ('+missing+' missing, '+extra+' extra IDs). Choose the matching original workbook.');
-  if(!confirmed)throw Error('Confirm at least one member’s skills before exporting.');
+  if(!confirmed&&!manualConfirmed)throw Error('Confirm at least one member’s skills or an exportable manual field before exporting.');
   let patched=data[3];for(const [index,length,value] of changes.reverse())patched=replaceAt(patched,index,length,value);
-  return {xml:replaceAt(xml,data.index,data[0].length,'<'+data[1]+data[2]+'>'+patched+'</'+data[1]+'>'),confirmed,total:seen.size,removedShared};
+  return {xml:replaceAt(xml,data.index,data[0].length,'<'+data[1]+data[2]+'>'+patched+'</'+data[1]+'>'),confirmed,manualConfirmed,skillsApplied,total:seen.size,removedShared};
 }
-async function exportConfirmedSkills(bytes,members,reviews){
+async function exportConfirmedSkills(bytes,members,reviews=new Map(),manualReviews=new Map()){
   const roster=new Set();
   for(const member of members){const id=String(member.id??'').trim();if(!id||roster.has(id))throw Error('The community has missing or duplicate member IDs.');roster.add(id);}
   if(!roster.size)throw Error('No community members are loaded.');
@@ -136,7 +148,7 @@ async function exportConfirmedSkills(bytes,members,reviews){
     const xml=dec.decode(data),info=inspect(xml,shared);if(info)matches.push({name,xml,info});
   }
   if(matches.length!==1)throw Error('Choose a Hivebrite workbook with one matching worksheet containing ID and '+SKILLS+'.');
-  const {name,xml,info}=matches[0],result=patchWorksheet(xml,info,shared,roster,reviews);
+  const {name,xml,info}=matches[0],result=patchWorksheet(xml,info,shared,roster,reviews,manualReviews);
   parts.set(name,enc.encode(result.xml));
   // Shared strings may retain unused entries; update the optional reference count.
   if(sharedXml&&result.removedShared){
@@ -147,7 +159,7 @@ async function exportConfirmedSkills(bytes,members,reviews){
       parts.set('xl/sharedStrings.xml',enc.encode(replaceAt(sharedXml,sst.index,sst[0].length,'<'+sst[1]+attrs+'>'+sst[3]+'</'+sst[1]+'>')));
     }
   }
-  return {bytes:excel.zipParts([...parts]),confirmed:result.confirmed,total:result.total};
+  return {bytes:excel.zipParts([...parts]),confirmed:result.confirmed,manualConfirmed:result.manualConfirmed,skillsApplied:result.skillsApplied,total:result.total};
 }
 const api={exportConfirmedSkills,readZip};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.LebNetTemplate=api;
