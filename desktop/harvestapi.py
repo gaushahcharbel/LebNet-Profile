@@ -1,5 +1,6 @@
 """Apify HarvestAPI profile-only collection and professional data normalization."""
 import json
+import unicodedata
 from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from urllib.request import Request, urlopen
@@ -40,6 +41,60 @@ def dates(r, education=False):
         result["active_experience"] = bool(active or (r.get("isCurrent") is True and ey is None))
     return result
 
+def skill_names(values):
+    """Only accept actual skill strings or named skill objects; preserve source order."""
+    if not isinstance(values, list):
+        return [], 0, 0
+    names, seen, invalid, duplicates = [], set(), 0, 0
+    for raw in values:
+        name = raw if isinstance(raw, str) else raw.get("name") if isinstance(raw, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            invalid += 1
+            continue
+        name = name.strip()
+        key = unicodedata.normalize("NFKC", name).casefold()
+        if key in seen:
+            duplicates += 1
+            continue
+        seen.add(key)
+        names.append(name)
+    return names, invalid, duplicates
+
+
+def profile_skill_check(p):
+    """Validate the dedicated Skills section against HarvestAPI's own section total.
+
+    Matching counts are a provider-level coverage check, not an endorsement check
+    or proof that every skill still appears on the live LinkedIn profile.
+    """
+    raw = p.get("skills")
+    reported, invalid, duplicates = skill_names(raw)
+    expected = valid_int(obj(p.get("sectionTotals")).get("skills"), 0, 1000000)
+    if not isinstance(raw, list):
+        status = "missing" if raw is None else "invalid"
+    elif invalid or duplicates:
+        status = "invalid"
+    elif expected is None:
+        status = "count_unavailable"
+    elif expected != len(reported):
+        status = "count_mismatch"
+    else:
+        status = "count_matches"
+    related = {"top": skill_names(p.get("topSkills"))[0]}
+    for field in ("experience", "education"):
+        all_items = []
+        for entry in arr(p, field):
+            if isinstance(entry.get("skills"), list):
+                all_items.extend(entry["skills"])
+        related[field] = skill_names(all_items)[0]
+    check = {"source": "skills", "status": status,
+             "provider_section_total": expected,
+             "returned_count": len(raw) if isinstance(raw, list) else None,
+             "unique_count": len(reported), "invalid_items": invalid,
+             "duplicate_items": duplicates, "independently_verified": False}
+    return reported, related, check
+
+
 def normalize_harvestapi(p):
     if not isinstance(p, dict):
         raise RecordError("Invalid HarvestAPI record")
@@ -51,13 +106,9 @@ def normalize_harvestapi(p):
     name = " ".join(x for x in (scalar(p.get("firstName")), scalar(p.get("lastName"))) if x)
     if not name:
         raise RecordError("HarvestAPI result has no profile name")
-    experience, education, reported = [], [], []
-    def skills(seq):
-        if isinstance(seq, list):
-            reported.extend(seq)
-    skills(p.get("skills")); skills(p.get("topSkills"))
+    experience, education = [], []
+    reported, related, check = profile_skill_check(p)
     for i, r in enumerate(arr(p, "experience")):
-        skills(r.get("skills"))
         experience.append(dict(order_in_profile=i, company_name=scalar(r.get("companyName")),
              position_title=scalar(r.get("position")), company_industry=first_text(
              industry_name(r.get("companyIndustry")), industry_name(r.get("industry")),
@@ -65,7 +116,6 @@ def normalize_harvestapi(p):
              description=scalar(r.get("description")), location=first_text(r.get("location"), obj(r.get("location")).get("linkedinText")),
              **dates(r)))
     for i, r in enumerate(arr(p, "education")):
-        skills(r.get("skills"))
         education.append(dict(order_in_profile=i, institution_name=scalar(r.get("schoolName")),
             degree=first_text(r.get("degree"), r.get("degreeName")), field_of_study=scalar(r.get("fieldOfStudy")),
             description=scalar(r.get("description")), activities_and_societies=first_text(r.get("activities"),r.get("activitiesAndSocieties")),
@@ -79,8 +129,8 @@ def normalize_harvestapi(p):
     profile_industry = industry_name(p.get("industry"))
     if profile_industry and profile_industry not in result["industries"]:
         result["industries"].append(profile_industry)
-    result.update(provider="HarvestAPI via Apify",
-        skills_note="Provider-returned profile, top, job and education skills only. Profile-level industry may differ from employment industries; missing information is not invented.")
+    result.update(provider="HarvestAPI via Apify", related_skills=related, skills_check=check,
+        skills_note="Only the dedicated LinkedIn Skills section returned by HarvestAPI is listed. Top, job and education skills are kept separately. Matching the provider section total checks coverage, not endorsements or live LinkedIn verification.")
     return result
 
 class HarvestAPI:

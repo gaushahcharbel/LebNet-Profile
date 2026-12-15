@@ -6,13 +6,14 @@ from urllib.error import HTTPError
 from datetime import date
 from harvestapi import HarvestAPI, normalize_harvestapi, MODE
 from enrichment import ApiError,RecordError,profile_key,enrich
+from excel_export import values, SKILLS
 
 def row(num):
     slug=f"test-member-{num}"
     return {"firstName":f"Testperson{num}","lastName":"Member","publicIdentifier":slug,
         "linkedinUrl":"https://www.linkedin.com/in/"+slug,"about":"Summary","headline":"Engineer",
         "industry":{"name":"Software Development"},"emails":["ignore@example.test"],
-        "skills":[{"name":"Python"}],"topSkills":["SQL"],
+        "skills":[{"name":"Python"}],"topSkills":["SQL"],"sectionTotals":{"skills":1},
         "experience":[
         {"companyName":"A","position":"Senior Engineer","startDate":{"year":2020,"month":"Jan"},"endDate":{"text":"Present"},"skills":["Python"]},
         {"companyName":"B","position":"Engineer","startDate":{"year":2018,"month":"Jun"},"endDate":{"year":2020,"month":"Dec"}},
@@ -35,10 +36,31 @@ class HarvestTests(unittest.TestCase):
         self.assertEqual(p["experience_duration"]["missing_date_records"],1)
         today=date.today()
         self.assertEqual(p["experience_duration"]["known_months"],(today.year-2018)*12+today.month-6+1)
-        self.assertEqual(p["skills"],["Python","SQL","Java"])
+        self.assertEqual(p["skills"],["Python"])
+        self.assertEqual(p["related_skills"], {"top":["SQL"], "experience":["Python"], "education":["Java"]})
+        self.assertEqual(p["skills_check"]["status"], "count_matches")
+        self.assertFalse(p["skills_check"]["independently_verified"])
+        self.assertEqual(values(p)[SKILLS], "Python")
         self.assertNotIn("ignore@example.test",json.dumps(p))
         bad=row(1);bad["publicIdentifier"]="wrong"
         with self.assertRaises(RecordError):normalize_harvestapi(bad)
+    def test_missing_partial_legacy_and_malformed_skills(self):
+        for payload, expected in [({"skills":None},"missing"),({"skills":{}},"invalid"),
+                ({"skills":[],"sectionTotals":{"skills":7}},"count_mismatch"),
+                ({"sectionTotals":{}},"count_unavailable"),
+                ({"skills":[{"name":"Python"},{"name":"python"}],"sectionTotals":{"skills":2}},"invalid"),
+                ({"skills":[{"name":"Python"},{"title":"Malformed"}],"sectionTotals":{"skills":2}},"invalid")]:
+            r=row(1);r.update(payload);p=normalize_harvestapi(r)
+            self.assertEqual(p["skills_check"]["status"],expected)
+            self.assertNotIn(SKILLS,values(p,allow_inferred=True))
+            self.assertNotIn("SQL",p["skills"])
+        p=normalize_harvestapi(row(1));p["skills_check"]["provider_section_total"]=5
+        self.assertNotIn(SKILLS,values(p))
+        p=normalize_harvestapi(row(1));del p["skills_check"]
+        self.assertNotIn(SKILLS,values(p))
+        r=row(1);r.update(skills=[],sectionTotals={"skills":0})
+        p=normalize_harvestapi(r);self.assertEqual(p["skills_check"]["status"],"count_matches")
+        self.assertNotIn(SKILLS,values(p,allow_inferred=True))
     def test_request_mode_and_budget(self):
         with patch("harvestapi.urlopen",return_value=io.BytesIO(json.dumps([row(1)]).encode())) as request:
             api=HarvestAPI("test-key",budget="0.004")

@@ -35,8 +35,21 @@ def workbook(path):
     return w,s,cols,members
 
 def values(p,allow_inferred=False,approx_dates=False):
+    # Legacy HarvestAPI records mixed Skills with job/school/top skills. An
+    # absent or mismatching section total cannot establish list completeness.
+    if p.get("provider", "").startswith("HarvestAPI"):
+        check = p.get("skills_check") or {}
+        candidate = p.get("skills")
+        expected = check.get("provider_section_total")
+        matched = (check.get("source") == "skills" and check.get("status") == "count_matches"
+                   and isinstance(candidate, list) and type(expected) is int
+                   and expected == len(candidate) == check.get("returned_count") == check.get("unique_count")
+                   and all(isinstance(skill, str) and skill.strip() for skill in candidate))
+        reported = candidate if matched else []
+    else:
+        reported = p.get("skills") or (p.get("inferred_skills", []) if allow_inferred else [])
     d={"Summary":p.get("summary"),"Headline":p.get("headline"),YEARS:p.get("years_category"),
-       SKILLS:", ".join(p.get("skills") or (p.get("inferred_skills",[]) if allow_inferred else [])),
+       SKILLS:", ".join(reported),
        "Industries:Industries":", ".join(p.get("industries") or [])}
     for key,cols in (("experience",JOB),("education",EDU)):
         arr=p.get(key) or []

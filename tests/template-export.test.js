@@ -1,0 +1,36 @@
+const assert=require('node:assert/strict');
+const {makeWorkbook,HIVEBRITE_HEADERS,zipParts}=require('../export.js');
+const {exportConfirmedSkills,readZip}=require('../template-export.js');
+(async()=>{
+  const members=[{id:'001'},{id:'002'},{id:'003'}],reviews=new Map([['001',['Python','SQL','python','A & B < C','=1+1']],['003',['JavaScript']]]);
+  const row=(id,name,skill)=>HIVEBRITE_HEADERS.map(h=>h==='ID'?id:h==='First name'?name:h==='_e5916520_Skills'?skill:'');
+  const workbook=makeWorkbook([{name:'Sheet',rows:[HIVEBRITE_HEADERS,row('002','Example Two','Old skill'),row('003','Example Three',''),row('001','Example One','Old skill')]},{name:'Notes',rows:[['Note'],['Must stay unchanged']]}]);
+  let {bytes,confirmed,total}=await exportConfirmedSkills(workbook,members,reviews);
+  assert.equal(confirmed,2);assert.equal(total,3);
+  const before=await readZip(workbook),after=await readZip(bytes),sheet='xl/worksheets/sheet1.xml';
+  assert.deepEqual([...before.keys()],[...after.keys()]);
+  for(const [name,original] of before)if(name!==sheet)assert.deepEqual(after.get(name),original);
+  const text=new TextDecoder().decode(after.get(sheet)),original=new TextDecoder().decode(before.get(sheet));
+  assert.match(text,/<c r="EM2" s="0"\/>/);
+  assert.match(text,/<c r="EM3" t="inlineStr"><is><t xml:space="preserve">JavaScript<\/t>/);
+  assert.match(text,/<c r="EM4" s="0" t="inlineStr"><is><t xml:space="preserve">Python, SQL, A &amp; B &lt; C, =1\+1<\/t>/);
+  const skipSkills=x=>x.replace(/<c r="EM[234]"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g,'');
+  assert.ok(skipSkills(text)===skipSkills(original),"Unrelated worksheet XML must remain byte-for-byte identical");
+  await assert.rejects(()=>exportConfirmedSkills(workbook,[{id:'001'}],reviews),/roster does not match/);
+  await assert.rejects(()=>exportConfirmedSkills(workbook,[...members,{id:'004'}],reviews),/roster does not match/);
+  await assert.rejects(()=>exportConfirmedSkills(workbook,members,new Map()),/Confirm at least one/);
+  await assert.rejects(()=>exportConfirmedSkills(workbook,[...members,{id:'001'}],reviews),/duplicate member IDs/);
+  const duplicate=makeWorkbook([{name:'Sheet',rows:[HIVEBRITE_HEADERS,row('001','A',''),row('001','B','')]}]);
+  await assert.rejects(()=>exportConfirmedSkills(duplicate,members,reviews),/duplicate member IDs/);
+  const wrongHeader=makeWorkbook([{name:'Sheet',rows:[['ID','Skills'],['001','Old']]}]);
+  await assert.rejects(()=>exportConfirmedSkills(wrongHeader,members,reviews),/matching worksheet/);
+  // Test shared strings, including IDs, and an existing styled blank cell.
+  let xml=original.replace(/<c r="A2" s="0" t="inlineStr"><is><t xml:space="preserve">002<\/t><\/is><\/c>/,'<c r="A2" t="s"><v>0</v></c>').replace(/<c r="EM2" s="0" t="inlineStr">[\s\S]*?<\/c>/,'<c r="EM2" s="1" t="s"><v>1</v></c>').replace('</row><row r="4">','<c r="EM3" s="1"/></row><row r="4">');
+  const shared='<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="2" uniqueCount="2"><si><t>002</t></si><si><t>Old skill</t></si></sst>';
+  before.set(sheet,new TextEncoder().encode(xml));before.set('xl/sharedStrings.xml',new TextEncoder().encode(shared));
+  const sharedOut=await readZip((await exportConfirmedSkills(zipParts([...before]),members,reviews)).bytes);
+  const sharedSheet=new TextDecoder().decode(sharedOut.get(sheet));
+  assert.match(sharedSheet,/<c r="EM2" s="1"\/>/);assert.match(sharedSheet,/<c r="EM3" s="1" t="inlineStr"/);
+  assert.match(new TextDecoder().decode(sharedOut.get('xl/sharedStrings.xml')),/count="1"/);
+  console.log('Template export tests passed: all IDs, confirmed only, exact other cells and parts, styles, shared strings, mismatched/duplicate rosters.');
+})().catch(e=>{console.error(e);process.exit(1)});

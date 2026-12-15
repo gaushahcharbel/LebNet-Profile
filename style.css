@@ -11,3 +11,17 @@
 @media(max-width:720px){.viewer-select{min-width:0;max-width:180px}.header-right{flex-wrap:wrap}.header .brand small{font-size:10px}}
 
 .review-label{display:block;font-weight:650;margin:12px 0 5px}.card textarea{display:block;width:100%;resize:vertical;min-height:100px;border:1px solid var(--line);border-radius:7px;background:white;color:var(--ink);font:inherit;padding:10px}.card textarea:focus-visible{outline:3px solid #66c6a6;outline-offset:2px}.review-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.review-actions button{white-space:normal}
+
+/* Manual review controls */
+.manual-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px}
+.manual-field,.manual-record-fields{border:1px solid var(--line);padding:13px;border-radius:9px;background:#fbfcfd}
+.manual-input{display:flex;flex-direction:column;gap:5px;min-width:0;margin:5px 0}
+.manual-input label{font-weight:650;font-size:13px}
+.manual-input input,.manual-input textarea,.manual-input select,.manual-select{width:100%;min-width:0;border:1px solid #cdd7df;border-radius:7px;padding:9px 10px;background:#fff;color:var(--ink);font:inherit}
+.manual-input textarea{resize:vertical}
+.manual-field-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.manual-field-actions .badge{margin-right:auto}
+.manual-record-fields,.manual-date-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;margin:12px 0}
+.manual-check{display:flex;align-items:flex-start;gap:8px;margin:8px 0;font-weight:600}
+.manual-check input{margin-top:4px;accent-color:var(--green)}
+.manual-shortcut p{margin:3px 0 0}

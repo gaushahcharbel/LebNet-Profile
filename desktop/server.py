@@ -95,7 +95,7 @@ def import_records(data):
                 p=normalize_pdl(x)
             elif 'full_name' in x and ('linkedin_url' in x or 'professional_network_url' in x):p=normalize(x)
             elif all(k in x for k in ['provider_id','aliases','name','experience','education','experience_duration','education_duration','source','provider']):
-                allowed=set(SAMPLE)|{'match_likelihood'}
+                allowed=set(SAMPLE)|{'match_likelihood','related_skills','skills_check'}
                 p={k:v for k,v in x.items() if k in allowed}
             else:skipped+=1;continue
             if not slug(p.get('source')) or not p.get('provider_id'):skipped+=1;continue

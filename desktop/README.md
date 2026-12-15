@@ -74,3 +74,9 @@ The original workbook is preserved. Existing populated fields are protected unle
 
 ## Privacy and deployment
 This is a localhost application, not a hosted website or GitHub Pages deployment. The repository contains source code and fictional demo data only. Keep real member exports, provider responses, API keys, and the local database out of version control. Use only data that you are authorized to process and share. The included Git ignore rules are a safeguard, not a replacement for reviewing staged files. For real data, follow LebNet's data-management requirements and the relevant providers' permissions and terms.
+
+## HarvestAPI skills validation
+
+The collector now reads only the dedicated `skills` array and compares its unique entries with `sectionTotals.skills`. `topSkills`, employment skills and education skills are kept as separate related lists. Count mismatches, absent totals, invalid entries and legacy mixed records are withheld from the Hivebrite skills column in the desktop export, even if the inferred-skills option is selected. A matching count is not an endorsement or independent LinkedIn verification.
+
+To repair already-collected profiles without spending credits, open the relevant past run in Apify Console, choose Output → Export → JSON, and import the **raw** result into the desktop application. This invokes the new normalizer rather than reusing the mixed historical skills list. Export a new viewer snapshot after re-import; do not publish raw member data or API credentials. Existing profiles from other providers are not automatically replaced.

@@ -9,7 +9,7 @@ from enrichment import name_matches
 
 FIELDS = ("source","provider","provider_id","provider_updated_at","name","aliases",
           "summary","headline","location","languages","certifications",
-          "provider_experience_months","skills","inferred_skills","skills_note",
+          "provider_experience_months","skills","inferred_skills","skills_note","related_skills","skills_check",
           "industries","experience","education","experience_duration","education_duration",
           "years_category","experience_complete","approved","excel_restored","changed_fields",
           "match_likelihood")
