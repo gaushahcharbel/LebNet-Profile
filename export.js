@@ -31,8 +31,9 @@ function dateStatus(value,allowPresent=false){
   if(/^\d{4}$/.test(String(value||'')))return 'Month missing';
   return 'Date unknown';
 }
-function recordGate(x,work){
+function recordGate(x,work,restored=false){
   if(!x)return 'No saved record';
+  if(restored)return 'Needs review: restored Excel dates are not independently verified';
   if(work?!(x.organization&&x.position):!(x.school&&x.degree))return 'Needs review: incomplete record identity';
   const from=monthDate(x.from), to=monthDate(x.to);
   if(!from)return 'Needs review: start month/year missing or invalid';
@@ -57,7 +58,7 @@ function buildSheets(dataset,reviews=new Map()){
     const p=Object.hasOwn(profiles,m.id)?profiles[m.id]:null;
     const reported=uniqueSkills(p?.skills), inferred=uniqueSkills(p?.inferred_skills), reviewed=reviews.has(m.id)?uniqueSkills(reviews.get(m.id)):null;
     const experience=list(p?.experience), schools=list(p?.education), latestJob=experience[0],latestSchool=schools[0];
-    const jobStatus=recordGate(latestJob,true), schoolStatus=recordGate(latestSchool,false);
+    const jobStatus=recordGate(latestJob,true,p?.excel_restored), schoolStatus=recordGate(latestSchool,false,p?.excel_restored);
     const work=p?.experience_duration||{}, edu=p?.education_duration||{};
     const row={'ID':m.id,'First name':m.first_name,'Last name':m.last_name,'LinkedIn profile url':m.url||p?.source};
     if(p){
@@ -72,8 +73,8 @@ function buildSheets(dataset,reviews=new Map()){
     }
     template.rows.push(HIVEBRITE_HEADERS.map(h=>row[h]??''));
     members.rows.push([m.id,m.name,m.first_name,m.last_name,m.url||p?.source,p?(p.excel_restored?'Restored from Excel':'Fetched'):m.status,p?.provider,p?.provider_id,p?.provider_updated_at,p?.source,p?.headline,p?.summary,p?.location,list(p?.industries).join(', '),p?.years_category,work.known_months,work.estimated_months,work.missing_date_records,work.approximate_records,work.as_of,p?.provider_experience_months,edu.known_months,edu.estimated_months,edu.missing_date_records,edu.approximate_records,edu.as_of,reported.join(', '),inferred.join(', '),reviewed?.join(', '),reviewed?'Manually checked':p?'Needs review':'No saved profile',p?.skills_note,jobStatus,schoolStatus,p?(p.excel_restored?'Partial (Excel only)':'Provider snapshot'):'No saved profile',p?.approved]);
-    experience.forEach((x,i)=>jobs.rows.push([m.id,m.name,i+1,x.organization,x.position,x.industry,x.job_function,x.from,x.to,dateStatus(x.from),dateStatus(x.to,true),x.location,x.description,x.duration_months_provider,recordGate(x,true)]));
-    schools.forEach((x,i)=>education.rows.push([m.id,m.name,i+1,x.school,x.degree,x.field,x.from,x.to,dateStatus(x.from),dateStatus(x.to),x.description,x.activities,recordGate(x,false)]));
+    experience.forEach((x,i)=>jobs.rows.push([m.id,m.name,i+1,x.organization,x.position,x.industry,x.job_function,x.from,x.to,dateStatus(x.from),dateStatus(x.to,true),x.location,x.description,x.duration_months_provider,recordGate(x,true,p?.excel_restored)]));
+    schools.forEach((x,i)=>education.rows.push([m.id,m.name,i+1,x.school,x.degree,x.field,x.from,x.to,dateStatus(x.from),dateStatus(x.to),x.description,x.activities,recordGate(x,false,p?.excel_restored)]));
     const checked=new Set((reviewed||[]).map(s=>s.normalize('NFKC').toLowerCase()));
     for(const [source,arr] of [['Provider reported / historical',reported],['Provider inferred',inferred],['Manually checked',reviewed||[]]]){
       for(const s of arr)skills.rows.push([m.id,m.name,s,source,checked.has(s.normalize('NFKC').toLowerCase())?'Selected in reviewed list':reviewed?'Not selected':'Needs review']);
@@ -82,7 +83,7 @@ function buildSheets(dataset,reviews=new Map()){
     list(p?.certifications).forEach(x=>certs.rows.push([m.id,m.name,x.name,x.issuer]));
     if(p){const chars=Array.from(JSON.stringify(p));let i=0;while(chars.length>i){raw.rows.push([m.id,m.name,i/15000+1,chars.slice(i,i+15000).join('')]);i+=15000;}}
   }
-  notes.rows.push(['Community',dataset.community],['Members',dataset.members.length],['Saved profiles',dataset.members.filter(m=>Object.hasOwn(profiles,m.id)).length],['Scope','All members in the selected community, regardless of search, filters or selected member. Missing profiles are retained as roster rows.'],['Sheet','Hivebrite column layout, matching the 143-column Boston template. Only available, safely mapped enrichment values appear. This is a review workbook, not a ready-to-import replacement for your original user export.'],['Original member fields','This viewer snapshot does not contain all original workbook fields. Leave unavailable fields unchanged in Hivebrite. Use the ID to match your original workbook. First/last names are only filled if separately supplied by the snapshot.'],['Date policy','Raw source dates are preserved in Experience and Education. Missing or year-only dates do not create an entry in Sheet. A known month uses day 01 solely to match the original YYYY-MM-DD template format; it is not a confirmed day. Blank work end is permitted only for explicitly ongoing work.'],['Skills policy','All provider skills remain in Skills and Members. Inferred and historical skills are not automatically confirmed as LinkedIn skills. Only manually reviewed lists populate the skills field in Sheet.'],['Data quality','Review dates, skills, taxonomy and identities before updating Hivebrite. Unknown values are blank; do not interpret a blank end as present.'],['Security','Contains private member profile data. Store and share only with authorized reviewers. No data is uploaded by the export.']);
+  notes.rows.push(['Community',dataset.community],['Members',dataset.members.length],['Saved profiles',dataset.members.filter(m=>Object.hasOwn(profiles,m.id)).length],['Scope','All members in the selected community, regardless of search, filters or selected member. Missing profiles are retained as roster rows.'],['Sheet','Hivebrite column layout, matching the 143-column Boston template. Only available, safely mapped enrichment values appear. This is a review workbook, not a ready-to-import replacement for your original user export.'],['Original member fields','This viewer snapshot does not contain all original workbook fields. Leave unavailable fields unchanged in Hivebrite. Use the ID to match your original workbook. First/last names are only filled if separately supplied by the snapshot.'],['Date policy','Raw source dates are preserved in Experience and Education. Missing, year-only or unverified Excel-restored dates do not create an entry in Sheet. A known month uses day 01 solely to match the original YYYY-MM-DD template format; it is not a confirmed day. Blank work end is permitted only for explicitly ongoing work.'],['Skills policy','All provider skills remain in Skills and Members. Inferred and historical skills are not automatically confirmed as LinkedIn skills. Only manually reviewed lists populate the skills field in Sheet.'],['Data quality','Review dates, skills, taxonomy and identities before updating Hivebrite. Unknown values are blank; do not interpret a blank end as present.'],['Security','Contains private member profile data. Store and share only with authorized reviewers. No data is uploaded by the export.']);
   return [template,members,jobs,education,skills,languages,certs,raw,notes];
 }
 // Minimal, standards-compliant XLSX writer: OOXML parts in an uncompressed ZIP.

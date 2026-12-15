@@ -7,6 +7,7 @@ assert.deepEqual(parseSkills('Python\nSQL\npython'),['Python','SQL']);
 assert.equal(HIVEBRITE_HEADERS.length,143);
 assert.match(recordGate({school:'A',degree:'B',from:'2018',to:'2020-06'},false),/Needs review/);
 assert.match(recordGate({organization:'A',position:'B',from:'2018-01',to:null},true),/Needs review/);
+assert.match(recordGate({organization:'A',position:'B',from:'2018-01-01',to:'2020-02-01'},true,true),/restored Excel dates/);
 const sheets=buildSheets(data,new Map([['001',['Alpha']]]));
 const byName=Object.fromEntries(sheets.map(s=>[s.name,s.rows]));
 const [headers,...rows]=byName.Sheet, get=(r,k)=>r[headers.indexOf(k)];
