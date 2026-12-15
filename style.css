@@ -25,3 +25,13 @@
 .manual-check{display:flex;align-items:flex-start;gap:8px;margin:8px 0;font-weight:600}
 .manual-check input{margin-top:4px;accent-color:var(--green)}
 .manual-shortcut p{margin:3px 0 0}
+
+/* Export scope chooser */
+.export-dialog{border:1px solid var(--line);border-radius:14px;padding:0;width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);box-shadow:0 20px 64px #172a3d40;color:var(--ink)}
+.export-dialog::backdrop{background:#10243180}
+.export-dialog-content{padding:24px;display:grid;gap:14px}
+.export-dialog-content h2,.export-dialog-content p{margin:0}
+.export-count-panel{display:grid;gap:9px;border:1px solid var(--line);background:#f7faf9;border-radius:10px;padding:14px}
+.export-count-panel label{font-weight:650}
+.export-count-panel input{width:100%;background:white;border:1px solid #cdd7df;border-radius:7px;padding:10px;color:var(--ink);font:inherit}
+.export-dialog-actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
