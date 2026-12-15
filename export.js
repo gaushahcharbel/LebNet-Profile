@@ -127,7 +127,7 @@ function binary(n,fill){const bytes=new Uint8Array(n);fill(new DataView(bytes.bu
 function zip(parts){
   let offset=0;const locals=[],central=[];let centralLength=0;
   const u16=(v,i,n)=>v.setUint16(i,n,true),u32=(v,i,n)=>v.setUint32(i,n,true);
-  for(const [name,text] of parts){const filename=encoder.encode(name),data=encoder.encode(text),crc=crc32(data),len=data.length;
+  for(const [name,text] of parts){const filename=encoder.encode(name),data=typeof text==="string"?encoder.encode(text):text,crc=crc32(data),len=data.length;
     if(offset+len+30+filename.length>0xffffffff)throw Error('Workbook is too large.');
     const local=binary(30,v=>{u32(v,0,0x04034b50);u16(v,4,20);u16(v,6,0x800);u16(v,12,0x21);u32(v,14,crc);u32(v,18,len);u32(v,22,len);u16(v,26,filename.length);});
     const directory=binary(46,v=>{u32(v,0,0x02014b50);u16(v,4,20);u16(v,6,20);u16(v,8,0x800);u16(v,14,0x21);u32(v,16,crc);u32(v,20,len);u32(v,24,len);u16(v,28,filename.length);u32(v,42,offset);});
@@ -145,6 +145,6 @@ function makeWorkbook(sheets){
   const rels=relationships([...sheets.map((s,i)=>['rId'+(i+1),'worksheet',`worksheets/sheet${i+1}.xml`]),['rId'+(sheets.length+1),'styles','styles.xml']]);
   return zip([['[Content_Types].xml',types],['_rels/.rels',relationships([['rId1','officeDocument','xl/workbook.xml']])],['xl/workbook.xml',workbook],['xl/_rels/workbook.xml.rels',rels],['xl/styles.xml',styles],...sheetParts]);
 }
-const api={HIVEBRITE_HEADERS,skillAudit,relatedSkillGroups,parseSkills,uniqueSkills,monthDate,dateStatus,recordGate,buildSheets,makeWorkbook};
+const api={HIVEBRITE_HEADERS,skillAudit,relatedSkillGroups,parseSkills,uniqueSkills,monthDate,dateStatus,recordGate,buildSheets,makeWorkbook,zipParts:zip,crc32};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.LebNetExport=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
