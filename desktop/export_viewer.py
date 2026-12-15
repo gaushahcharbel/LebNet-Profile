@@ -25,6 +25,9 @@ def make_snapshot(data_dir, community):
         if not c or not c["file"]:
             raise ValueError("No saved workbook for this community")
         w,s,cols,members = workbook(data_dir / Path(c["file"]).name)
+        for member in members:
+            member["first_name"] = str(s.cell(member["row"], cols["First name"]).value or "")
+            member["last_name"] = str(s.cell(member["row"], cols["Last name"]).value or "")
         w.close()
         cache = [json.loads(r["body"]) for r in conn.execute("SELECT body FROM profiles")]
         progress = conn.execute("SELECT body FROM progress WHERE community=? AND file=? AND provider=?", (c["name"],c["file"],c["last_provider"])).fetchone()
@@ -55,7 +58,7 @@ def make_snapshot(data_dir, community):
         if p:
             profiles[mid] = {k:p[k] for k in FIELDS if k in p}
             status = "Restored from Excel" if p.get("excel_restored") else "Fetched"
-        result.append({"id":mid,"name":m["name"],"url":m["url"] if alias else None,"status":status})
+        result.append({"id":mid,"name":m["name"],"first_name":m["first_name"],"last_name":m["last_name"],"url":m["url"] if alias else None,"status":status})
     return {"format":"lebnet-viewer-v1","community":c["name"],"filename":c["original"],
             "members":result,"profiles":profiles}
 

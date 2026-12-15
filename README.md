@@ -1,12 +1,22 @@
 # LebNet Profile Intelligence — Community Viewer
 
-A browser-only, read-only viewer for saved LebNet community enrichment records. It displays member directories, work and education histories, estimated durations, industries, skills, and source-data quality. It does not fetch new records, spend API credits, or require a running Python backend.
+A browser-only viewer and review tool for saved LebNet community enrichment records. It displays member directories, work and education histories, estimated durations, industries, skills, and source-data quality. It does not fetch new records, spend API credits, or require a running Python backend.
 
 ## Open the viewer
 
 Open the GitHub Pages site, or open `index.html` from a downloaded copy. Click **Open community data** and select your authorized community viewer JSON file. You can load multiple community files and switch between them in the dropdown. The fictional demo shows the interface with no private data. An authorized private unlocking link automatically loads an encrypted Boston snapshot; its decryption key is in the URL fragment and is never included in this repository. Imported records remain in the open tab; re-open the file after refreshing or closing it.
 
 **Privacy:** Do not commit real community exports, databases, profile JSON, or credentials to this public repository. The viewer runs locally in the browser with no API or data upload. A separate private JSON file must be supplied to each authorized reviewer. The fictional data is not a real member profile.
+
+## Download the whole community in Excel
+
+1. Open your community (or use your existing private unlocking link), and select it in the community dropdown.
+2. Optionally select a member, open **Skills**, paste or edit the current LinkedIn skills list, and click **Confirm reviewed skills**. The provider-reported and inferred lists remain intact. Reviews are kept only in the current browser tab.
+3. Click **Export community (.xlsx)**. The workbook contains every roster member, even if a member has no saved profile or the sidebar is filtered.
+
+The workbook has the exact 143-column Boston Hivebrite header layout in **Sheet**, plus **Members**, **Experience**, **Education**, **Skills**, **Languages**, **Certifications**, **Source data**, and **Read me**. Full saved histories and both reported and inferred skills are retained. The Hivebrite-shaped sheet excludes unverified skills and incomplete employment/education records. It only exports work with known start and end months, or an explicitly ongoing role with a known start month. A year-only or missing date never becomes Present. For known month/year dates the sheet uses day 01 as a format placeholder, not as a verified day.
+
+This is a **review workbook**, not a replacement upload for the original Hivebrite user export. The browser snapshot has only the normalized professional fields and roster identity. Blank unavailable columns must not overwrite existing values on Hivebrite. Match by Hivebrite ID. New snapshots include the original separate first and last names; old snapshots only include the display name (shown on the Members sheet). Keep Excel downloads private. No browser export data or credentials are committed, uploaded or sent to an external service.
 
 ## Update the displayed community
 
@@ -22,11 +32,15 @@ This is an offline conversion only: it matches the workbook and saved SQLite rec
 
 ## Repository structure
 
-- `index.html`, `style.css`, `app.js`: browser-only review dashboard for GitHub Pages.
+- `index.html`, `style.css`, `app.js`, `export.js`: browser-only review dashboard for GitHub Pages.
 - `desktop/`: original V12 desktop source, optional offline export utility, and fictional fixtures/tests. No live data or keys are included.
 
-For the former Python collection workflow, see [desktop documentation](desktop/README.md). The online viewer intentionally omits fetch and Excel-write functions.
+For the former Python collection workflow, see [desktop documentation](desktop/README.md). The online viewer does not fetch new records or write to Hivebrite. It can download a browser-local Excel review workbook.
 
 ## Protected automatic viewing
 
 A public visitor without the private unlocking link sees only the fictional demonstration. A private link uses AES-256-GCM authenticated encryption with a randomly generated key. The browser fetches only ciphertext from the same origin and decrypts it in memory. No credentials or plaintext member data are published. Treat the full unlocking link like a password: anyone possessing it can read the snapshot, and a leaked key cannot revoke access to copies already downloaded. Click Clear data to reset the viewer and remove the unlocking key from the address bar. The repository contains encrypted data parts only; authorized recipients should share the link privately.
+
+## Export checks
+
+Run `node tests/export.test.js` for the synthetic test of date gating, skills review mapping, roster coverage and XLSX generation. The optional `tests/browser.test.js` checks UI interaction and download with Playwright and an installed Chromium browser. No test accesses real member data.
