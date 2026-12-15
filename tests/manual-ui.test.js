@@ -9,7 +9,7 @@ class Element{
  for(const match of html.matchAll(/<[^>]+\bdata-([a-z-]+)="([^"]+)"[^>]*>/g)){const n=new Element();const key=match[1].replace(/-([a-z])/g,(_,c)=>c.toUpperCase());n.dataset[key]=match[2];dataNodes.push(n);}}
  get innerHTML(){return this.html||'';}
  querySelectorAll(selector){return document.querySelectorAll(selector);}
- replaceChildren(){}append(){}remove(){}
+ replaceChildren(){}append(){}remove(){}showModal(){this.open=true;}close(){this.open=false;}
  click(){if(this.download)downloads.push({filename:this.download,blob:latestBlob});else this.onclick?.();}
 }
 const document={getElementById:id=>nodes.get(id)||null,querySelectorAll:selector=>{
@@ -42,13 +42,25 @@ run(fs.readFileSync(require.resolve('../app.js'),'utf8'));
  // Export the manually confirmed member with no skill reviews.
  const fixture=excel.makeWorkbook([{name:'Sheet',rows:[excel.HIVEBRITE_HEADERS,['DEMO-001'],['DEMO-002']]}]);
  nodes.get('exportBtn').onclick();
+ assert.equal(nodes.get('exportScopeDialog').open,true);
+ assert.equal(nodes.get('exportRowCount').max,'1');
+ nodes.get('exportRowCount').value='0';nodes.get('exportRowCount').oninput();assert.equal(nodes.get('exportLimitedBtn').disabled,true);
+ nodes.get('exportRowCount').value='2';nodes.get('exportRowCount').oninput();assert.equal(nodes.get('exportLimitedBtn').disabled,true);
+ nodes.get('exportRowCount').value='1';nodes.get('exportRowCount').oninput();assert.equal(nodes.get('exportLimitedBtn').disabled,false);
+ nodes.get('exportLimitedBtn').onclick();
  const file={name:'Original.xlsx',size:fixture.length,arrayBuffer:async()=>fixture.buffer};
  await nodes.get('templateInput').onchange({target:{files:[file],value:''}});
  assert.match(nodes.get('noticeText').textContent,/1 members with confirmed manual fields/);
- assert.equal(downloads[0].filename,'Original_Confirmed_Data.xlsx');
+ assert.equal(downloads[0].filename,'Original_Confirmed_Data_1_Members.xlsx');
  const parts=await template.readZip(new Uint8Array(await downloads[0].blob.arrayBuffer()));
  const worksheet=new TextDecoder().decode(parts.get('xl/worksheets/sheet1.xml'));
- assert.match(worksheet,/Manually entered headline/);assert.match(worksheet,/2024-01-01/);
+ assert.match(worksheet,/Manually entered headline/);assert.match(worksheet,/2024-01-01/);assert.doesNotMatch(worksheet,/DEMO-001/);
+ nodes.get('detailExportBtn').onclick();nodes.get('exportLimitedBtn').onclick();
+ assert.match(downloads[1].filename,/_Profile_Review_1_Members.xlsx$/);
+ const auditParts=await template.readZip(new Uint8Array(await downloads[1].blob.arrayBuffer()));
+ assert.ok([...auditParts].filter(([name])=>name.startsWith('xl/worksheets/')).every(([,data])=>!new TextDecoder().decode(data).includes('DEMO-001')));
+ nodes.get('exportBtn').onclick();nodes.get('exportAllBtn').onclick();await nodes.get('templateInput').onchange({target:{files:[file],value:''}});
+ assert.equal(downloads[2].filename,'Original_Confirmed_Data.xlsx');assert.match(nodes.get('noticeText').textContent,/2 members/);
  // Verify unfetched members can also confirm skills and export them.
  nodes.get('manualSkills').onclick();
  nodes.get('reviewSkillInput').value='Python\nSQL';nodes.get('confirmSkills').onclick();

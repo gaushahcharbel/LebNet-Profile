@@ -84,10 +84,53 @@ function inspect(xml,shared){
   const columns=new Map();for(const c of headers){const h=cellValue(c,shared);if(h)columns.set(h,[...(columns.get(h)||[]),column(attr(c[2],'r'))]);}
   return {data:data[0],rows,idCol:column(attr(id[0][2],'r')),skillCol:column(attr(skills[0][2],'r')),columns};
 }
-function patchWorksheet(xml,info,shared,roster,reviews,manualReviews){
+function withAttr(attrs,key,value){return withoutAttr(attrs,key)+' '+key+'="'+value+'"';}
+function compactRow(row,body,n){
+  // Renumber only actual row and cell references; cell contents and styles stay intact.
+  for(const c of elements(body,'c').reverse()){
+    const ref=column(attr(c[2],'r'))+n,attrs=withAttr(c[2],'r',ref);
+    body=replaceAt(body,c.index,c[0].length,'<'+c[1]+attrs+(c[3]==null?'/>':'>'+c[3]+'</'+c[1]+'>'));
+  }
+  return '<'+row[1]+withAttr(row[2],'r',n)+'>'+body+'</'+row[1]+'>';
+}
+function resizeRange(xml,tag,last){
+  const matches=elements(xml,tag);if(matches.length>1)invalid();
+  if(!matches.length)return xml;const item=matches[0],ref=attr(item[2],'ref'),range=/^([A-Z]{1,3})[1-9]\d*(?::([A-Z]{1,3})[1-9]\d*)?$/.exec(ref||'');
+  if(!range||item[3]?.trim())throw Error('Partial export requires a plain, unfiltered Hivebrite worksheet.');
+  const attrs=withAttr(item[2],'ref',range[1]+'1:'+(range[2]||range[1])+last);
+  return replaceAt(xml,item.index,item[0].length,'<'+item[1]+attrs+(item[3]==null?'/>':'></'+item[1]+'>'));
+}
+function validatePartial(parts,name,xml){
+  // Fail safely rather than leave behind related data or invalid row references.
+  const allowed=new Set(['[Content_Types].xml','_rels/.rels','docProps/core.xml','docProps/app.xml','xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/styles.xml','xl/sharedStrings.xml',name]);
+  if([...parts.keys()].some(p=>!allowed.has(p)&&!/^xl\/theme\/theme\d+\.xml$/.test(p))||
+     elements(dec.decode(parts.get('xl/workbook.xml')),'sheet').length!==1||
+     elements(dec.decode(parts.get('xl/workbook.xml')),'definedName').length||
+     ['f','mergeCells','tableParts','hyperlinks','drawing','legacyDrawing','conditionalFormatting','dataValidations','rowBreaks','colBreaks','sortState','extLst'].some(t=>elements(xml,t).length))
+    throw Error('Partial export requires the original plain, single-sheet Hivebrite workbook without formulas, tables or linked objects.');
+}
+function compactSharedStrings(xml,sharedXml){
+  const sst=elements(sharedXml,'sst')[0];if(!sst||elements(sharedXml,'extLst').length)invalid();
+  const strings=elements(sst[3]||'','si'),indices=new Map(),kept=[];let count=0,changes=[];
+  for(const c of elements(xml,'c')){
+    if(attr(c[2],'t')!=='s')continue;
+    const body=c[3]||'',v=elements(body,'v')[0],old=v?.[3];
+    if(!v||!/^\d+$/.test(old||'')||!strings[Number(old)])invalid();
+    const index=Number(old);
+    if(!indices.has(index)){indices.set(index,kept.length);kept.push(strings[index][0]);}
+    count++;
+    const next=replaceAt(body,v.index,v[0].length,'<'+v[1]+v[2]+'>'+indices.get(index)+'</'+v[1]+'>');
+    changes.push([c.index,c[0].length,'<'+c[1]+c[2]+'>'+next+'</'+c[1]+'>']);
+  }
+  for(const [index,length,value] of changes.reverse())xml=replaceAt(xml,index,length,value);
+  const attrs=withAttr(withAttr(sst[2],'count',count),'uniqueCount',kept.length);
+  return {xml,sharedXml:replaceAt(sharedXml,sst.index,sst[0].length,'<'+sst[1]+attrs+'>'+kept.join('')+'</'+sst[1]+'>')};
+}
+function patchWorksheet(xml,info,shared,roster,reviews,manualReviews,exportIds){
   const {data,rows,idCol,skillCol,columns}=info,seen=new Set(),changes=[];
-  const skillsApplied=[...reviews].some(([id,values])=>roster.has(id)&&excel.uniqueSkills(values).length);
-  let confirmed=0,manualConfirmed=0,removedShared=0;
+  const limited=exportIds.size<roster.size,keptRows=limited?[compactRow(rows[0],rows[0][3]||'',1)]:[];
+  const skillsApplied=[...reviews].some(([id,values])=>exportIds.has(id)&&excel.uniqueSkills(values).length);
+  let confirmed=0,manualConfirmed=0,removedShared=0,included=0;
   for(const row of rows.slice(1)){
     const body=row[3]||'',r=attr(row[2],'r'),cells=elements(body,'c');
     if(!r||!/^\d+$/.test(r))invalid();
@@ -99,7 +142,8 @@ function patchWorksheet(xml,info,shared,roster,reviews,manualReviews){
     if(!id)continue;
     if(seen.has(id))throw Error('The workbook contains duplicate member IDs.');
     seen.add(id);
-    if(!roster.has(id))continue;
+    if(!exportIds.has(id))continue;
+    included++;
     const reviewed=excel.uniqueSkills(reviews.get(id)),fields=manual.templateFields(manualReviews.get(id)),updates=new Map();
     if(reviewed.length)confirmed++;
     if(skillsApplied)updates.set(skillCol,reviewed.join(', '));
@@ -128,18 +172,28 @@ function patchWorksheet(xml,info,shared,roster,reviews,manualReviews){
         updated=replaceAt(updated,at,0,replacement);
       }
     }
-    if(updated!==body)changes.push([row.index,row[0].length,'<'+row[1]+row[2]+'>'+updated+'</'+row[1]+'>']);
+    if(limited)keptRows.push(compactRow(row,updated,keptRows.length+1));
+    else if(updated!==body)changes.push([row.index,row[0].length,'<'+row[1]+row[2]+'>'+updated+'</'+row[1]+'>']);
   }
   const missing=[...roster].filter(id=>!seen.has(id)).length,extra=[...seen].filter(id=>!roster.has(id)).length;
   if(missing||extra)throw Error('Template roster does not match the selected community ('+missing+' missing, '+extra+' extra IDs). Choose the matching original workbook.');
   if(!confirmed&&!manualConfirmed)throw Error('Confirm at least one member’s skills or an exportable manual field before exporting.');
-  let patched=data[3];for(const [index,length,value] of changes.reverse())patched=replaceAt(patched,index,length,value);
-  return {xml:replaceAt(xml,data.index,data[0].length,'<'+data[1]+data[2]+'>'+patched+'</'+data[1]+'>'),confirmed,manualConfirmed,skillsApplied,total:seen.size,removedShared};
+  if(included!==exportIds.size)invalid();
+  let patched=limited?keptRows.join(''):data[3];if(!limited)for(const [index,length,value] of changes.reverse())patched=replaceAt(patched,index,length,value);
+  let out=replaceAt(xml,data.index,data[0].length,'<'+data[1]+data[2]+'>'+patched+'</'+data[1]+'>');
+  if(limited){out=resizeRange(out,'dimension',included+1);out=resizeRange(out,'autoFilter',included+1);}
+  return {xml:out,confirmed,manualConfirmed,skillsApplied,total:included,removedShared};
 }
-async function exportConfirmedSkills(bytes,members,reviews=new Map(),manualReviews=new Map()){
+async function exportConfirmedSkills(bytes,members,reviews=new Map(),manualReviews=new Map(),options={}){
   const roster=new Set();
   for(const member of members){const id=String(member.id??'').trim();if(!id||roster.has(id))throw Error('The community has missing or duplicate member IDs.');roster.add(id);}
   if(!roster.size)throw Error('No community members are loaded.');
+  const requested=options.memberIds;
+  if(requested!=null&&!Array.isArray(requested))throw Error('Select valid community member IDs.');
+  const exportIds=requested==null?roster:new Set(requested);
+  if(requested!=null&&(!exportIds.size||exportIds.size!==requested.length||[...exportIds].some(id=>!roster.has(id))))throw Error('Select at least one valid, unique community member.');
+  if(requested!=null&&[...exportIds].some(id=>!excel.uniqueSkills(reviews.get(id)).length&&!manual.templateFields(manualReviews.get(id)).size))throw Error('A limited export can include only members with confirmed skills or exportable manual fields.');
+  const limited=exportIds.size<roster.size;
   const parts=await readZip(bytes),sharedXml=parts.has('xl/sharedStrings.xml')?dec.decode(parts.get('xl/sharedStrings.xml')):null;
   const shared=sharedXml?elements(sharedXml,'si').map(m=>stringText(m[3])):[];
   const matches=[];
@@ -148,10 +202,12 @@ async function exportConfirmedSkills(bytes,members,reviews=new Map(),manualRevie
     const xml=dec.decode(data),info=inspect(xml,shared);if(info)matches.push({name,xml,info});
   }
   if(matches.length!==1)throw Error('Choose a Hivebrite workbook with one matching worksheet containing ID and '+SKILLS+'.');
-  const {name,xml,info}=matches[0],result=patchWorksheet(xml,info,shared,roster,reviews,manualReviews);
+  const {name,xml,info}=matches[0];if(limited)validatePartial(parts,name,xml);
+  const result=patchWorksheet(xml,info,shared,roster,reviews,manualReviews,exportIds);
+  if(limited&&sharedXml){const compact=compactSharedStrings(result.xml,sharedXml);result.xml=compact.xml;parts.set('xl/sharedStrings.xml',enc.encode(compact.sharedXml));}
   parts.set(name,enc.encode(result.xml));
   // Shared strings may retain unused entries; update the optional reference count.
-  if(sharedXml&&result.removedShared){
+  if(!limited&&sharedXml&&result.removedShared){
     const sst=elements(sharedXml,'sst')[0],count=sst&&attr(sst[2],'count');
     if(count!==null&&count!==undefined){
       if(!/^\d+$/.test(count)||Number(count)<result.removedShared)invalid();

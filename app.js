@@ -104,46 +104,84 @@ function bindSkillReview(p){
   };
   if($('resetSkills'))$('resetSkills').onclick=()=>{reviews.delete(id);renderSidebar();renderProfile();setNotice('Skill review reset. Extracted source skills are unchanged.');};
 }
-$('detailExportBtn').onclick=()=>{
-  const dataset=datasets.get(app.community);if(!dataset||!dataset.members.length)return;
-  const button=$('detailExportBtn');button.disabled=true;
+let pendingExport=null;
+function exportEligible(member,reviews,manuals,kind){
+  return LebNetExport.uniqueSkills(reviews.get(member.id)).length>0||(kind==='detail'?LebNetManual.hasReview(manuals.get(member.id)):LebNetManual.templateFields(manuals.get(member.id)).size>0);
+}
+function validRowCount(){
+  const raw=$('exportRowCount').value,n=Number(raw),max=pendingExport?.eligible.length||0;
+  return /^\d+$/.test(raw)&&Number.isSafeInteger(n)&&n>=1&&n<=max?n:null;
+}
+function updateScopeCount(){
+  const count=validRowCount(),btn=$('exportLimitedBtn');btn.disabled=count===null;
+  btn.textContent=count===null?'Export selected number':'Export '+count+' reviewed member'+(count===1?'':'s');
+}
+function openExportScope(kind){
+  const dataset=datasets.get(app.community);if(!dataset?.members.length||templateBusy)return;
+  const reviews=new Map(currentReviews()),manuals=new Map(currentManualReviews()),members=app.members.slice();
+  const eligible=members.filter(m=>exportEligible(m,reviews,manuals,kind));
+  if(kind==='template'&&!eligible.length){setNotice('Confirm skills or an exportable manual field before exporting. History-only entries can be downloaded in the review report.',true);return;}
+  pendingExport={kind,dataset,members,reviews,manuals,eligible};
+  $('exportScopeTitle').textContent=kind==='template'?'Export community (.xlsx)':'Export review report (.xlsx)';
+  $('exportScopeDescription').textContent=members.length+' community members · '+eligible.length+' reviewed and eligible for this export. Choose a limited export of reviewed members, or export the entire community.';
+  $('exportRowCount').value='1';$('exportRowCount').max=String(Math.max(1,eligible.length));$('exportRowCount').disabled=!eligible.length;
+  $('exportRowHint').textContent=eligible.length?'Choose an integer from 1 to '+eligible.length+'. Exports the first reviewed members in directory order, regardless of the sidebar filter. The header is not counted.':'Confirm a member before using a limited export.';
+  $('exportAllBtn').textContent='Export all '+members.length+' members';
+  updateScopeCount();$('exportScopeDialog').showModal();
+}
+function finishExportScope(all){
+  const request=pendingExport;if(!request)return;
+  const count=all?null:validRowCount();if(!all&&count===null){updateScopeCount();return;}
+  pendingExport=null;$('exportScopeDialog').close();
+  if(datasets.get(app.community)!==request.dataset){setNotice('Community changed. Please start the export again.',true);return;}
+  const chosen=all?request.members:request.eligible.slice(0,count);
+  const chosenIds=new Set(chosen.map(m=>m.id));
+  const reviews=new Map([...request.reviews].filter(([id])=>chosenIds.has(id))),manuals=new Map([...request.manuals].filter(([id])=>chosenIds.has(id)));
+  const selection={...request,members:chosen,reviews,manuals,memberIds:all?null:chosen.map(m=>String(m.id).trim()),limited:!all};
+  if(request.kind==='detail'){exportDetail(selection);return;}
+  templateSelection=selection;
+  setNotice('Choose the original full Hivebrite community XLSX. Exporting '+chosen.length+' members. Confirmed manual fields will be applied. '+(reviews.size?'Unreviewed skills will be blank.':'Existing skills will stay unchanged (no skills reviews in this export).')+' Your file stays on this device.');
+  $('templateInput').click();
+}
+$('exportBtn').onclick=()=>openExportScope('template');
+$('detailExportBtn').onclick=()=>openExportScope('detail');
+$('exportRowCount').oninput=updateScopeCount;
+$('exportLimitedBtn').onclick=()=>finishExportScope(false);
+$('exportAllBtn').onclick=()=>finishExportScope(true);
+$('exportCancelBtn').onclick=()=>{pendingExport=null;$('exportScopeDialog').close();};
+$('exportScopeDialog').oncancel=()=>{pendingExport=null;};
+function exportDetail(selection){
+  const {dataset,members,reviews,manuals,limited}=selection,button=$('detailExportBtn');button.disabled=true;
   try{
-    const sheets=LebNetExport.buildSheets({...dataset,members:app.members},currentReviews()),manuals=currentManualReviews();
+    const subset={...dataset,members},sheets=LebNetExport.buildSheets(subset,reviews);
     const header=sheets[0].rows[0];for(const r of sheets[0].rows.slice(1))for(const [h,value] of LebNetManual.templateFields(manuals.get(r[0]))){const i=header.indexOf(h);if(i>=0)r[i]=value;}
-    if(manuals.size){sheets.push(LebNetManual.reviewSheet(dataset,manuals));sheets.find(s=>s.name==='Read me').rows.push(['Manual confirmations','Manually confirmed fields and records are in the Manual confirmations sheet. Only confirmed profile fields and one fully dated latest work/education record are mapped to the Hivebrite-shaped Sheet. Source history sheets remain unchanged.']);}
+    const notes=sheets.find(s=>s.name==='Read me');
+    if(limited){const scope=notes.rows.find(r=>r[0]==='Scope');if(scope)scope[1]='Limited to the first '+members.length+' reviewed members in community directory order.';}
+    if(manuals.size){sheets.push(LebNetManual.reviewSheet(subset,manuals));notes.rows.push(['Manual confirmations','Manually confirmed fields and records are in the Manual confirmations sheet. Only confirmed profile fields and one fully dated latest work/education record are mapped to the Hivebrite-shaped Sheet. Source history sheets remain unchanged.']);}
     const workbook=LebNetExport.makeWorkbook(sheets);
-    const blob=new Blob([workbook],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-    const url=URL.createObjectURL(blob),link=document.createElement('a');
-    const filename=(dataset.community.replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,100)||'Community')+'_Profile_Review.xlsx';
-    link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-    setNotice('Review report downloaded: '+dataset.members.length+' members, '+app.completed+' saved profiles. Use the community export for the original Hivebrite layout.');
+    const filename=(dataset.community.replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,100)||'Community')+'_Profile_Review'+(limited?'_'+members.length+'_Members':'')+'.xlsx';
+    downloadTemplate(workbook,filename);
+    setNotice('Review report downloaded: '+members.length+' members, '+members.filter(m=>Object.hasOwn(dataset.profiles,m.id)).length+' saved profiles. Use the community export for the original Hivebrite layout.');
   }catch(error){setNotice('Could not export Excel: '+error.message,true)}finally{button.disabled=false}
-};
+}
 function downloadTemplate(bytes,filename){
   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   const url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-$('exportBtn').onclick=()=>{
-  const dataset=datasets.get(app.community);if(!dataset?.members.length||templateBusy)return;
-  if(!currentReviews().size&&![...currentManualReviews().values()].some(r=>LebNetManual.templateFields(r).size)){setNotice('Confirm skills or an exportable manual field before exporting. History-only entries can be downloaded in the review report.',true);return;}
-  templateSelection=dataset;
-  setNotice('Choose the original Hivebrite community XLSX. Confirmed manual fields will be applied. '+(currentReviews().size?'Unreviewed skills will be blank.':'Existing skills will stay unchanged (no skills reviews).')+' Your file stays on this device.');
-  $('templateInput').click();
-};
 $('templateInput').onchange=async e=>{
-  const file=e.target.files[0],dataset=templateSelection;
+  const file=e.target.files[0],selection=templateSelection;
   e.target.value='';templateSelection=null;
-  if(!file||!dataset)return;
+  if(!file||!selection)return;
+  const {dataset,reviews,manuals,memberIds,limited}=selection;
   if(datasets.get(app.community)!==dataset){setNotice('Community changed. Choose its original workbook again.',true);return;}
-  const reviews=new Map(currentReviews()),manuals=new Map(currentManualReviews());
   templateBusy=true;$('exportBtn').disabled=true;
   try{
     if(file.size>60*1024*1024)throw Error('Workbook exceeds the 60 MB limit.');
-    const result=await LebNetTemplate.exportConfirmedSkills(new Uint8Array(await file.arrayBuffer()),dataset.members,reviews,manuals);
+    const result=await LebNetTemplate.exportConfirmedSkills(new Uint8Array(await file.arrayBuffer()),dataset.members,reviews,manuals,{memberIds});
     if(datasets.get(app.community)!==dataset)throw Error('Community changed during export. Please try again.');
-    downloadTemplate(result.bytes,file.name.replace(/\.xlsx$/i,'')+(result.manualConfirmed?'_Confirmed_Data.xlsx':'_Confirmed_Skills.xlsx'));
-    setNotice('Community exported: '+result.total+' members; '+result.confirmed+' confirmed, '+(result.skillsApplied?(result.total-result.confirmed)+' unreviewed skills cells left blank':'existing skills unchanged')+'; '+result.manualConfirmed+' members with confirmed manual fields. All other fields preserved. Review blank-cell handling before importing into Hivebrite.');
+    downloadTemplate(result.bytes,file.name.replace(/\.xlsx$/i,'')+(result.manualConfirmed?'_Confirmed_Data':'_Confirmed_Skills')+(limited?'_'+result.total+'_Members':'')+'.xlsx');
+    setNotice('Community exported: '+result.total+' members; '+result.confirmed+' confirmed, '+(result.skillsApplied?(result.total-result.confirmed)+' unreviewed skills cells left blank':'existing skills unchanged')+'; '+result.manualConfirmed+' members with confirmed manual fields. Other fields preserved. Review blank-cell handling before importing into Hivebrite.');
   }catch(error){setNotice('Could not export community: '+error.message,true);}
   finally{templateBusy=false;$('exportBtn').disabled=!datasets.get(app.community)?.members.length;}
 };
