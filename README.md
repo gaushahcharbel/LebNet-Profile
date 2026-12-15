@@ -44,3 +44,7 @@ A public visitor without the private unlocking link sees only the fictional demo
 ## Export checks
 
 Run `node tests/export.test.js` for the synthetic test of date gating, skills review mapping, roster coverage and XLSX generation. The optional `tests/browser.test.js` checks UI interaction and download with Playwright and an installed Chromium browser. No test accesses real member data.
+
+## HarvestAPI skill accuracy
+
+Newly collected or re-imported raw HarvestAPI results use only the top-level `skills` section. The collector checks the unique list against `sectionTotals.skills`. Related top, experience and education skills remain separate. A matching count means the provider returned the expected number of skills, not that skills are independently verified or endorsed. Old normalized snapshots have mixed skills and are marked for re-import. Re-import existing Apify run JSON in the desktop application to correct saved results without running the actor again; raw files should remain private. The browser export still requires explicit manual skills review.
