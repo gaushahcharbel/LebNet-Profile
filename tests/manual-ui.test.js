@@ -56,11 +56,23 @@ run(fs.readFileSync(require.resolve('../app.js'),'utf8'));
  const worksheet=new TextDecoder().decode(parts.get('xl/worksheets/sheet1.xml'));
  assert.match(worksheet,/Manually entered headline/);assert.match(worksheet,/2024-01-01/);assert.doesNotMatch(worksheet,/DEMO-001/);
  nodes.get('detailExportBtn').onclick();nodes.get('exportLimitedBtn').onclick();
- assert.match(downloads[1].filename,/_Profile_Review_1_Members.xlsx$/);
+ assert.match(downloads[1].filename,/_AUDIT_NOT_FOR_HIVEBRITE_1_Members.xlsx$/);
  const auditParts=await template.readZip(new Uint8Array(await downloads[1].blob.arrayBuffer()));
  assert.ok([...auditParts].filter(([name])=>name.startsWith('xl/worksheets/')).every(([,data])=>!new TextDecoder().decode(data).includes('DEMO-001')));
  nodes.get('exportBtn').onclick();nodes.get('exportAllBtn').onclick();await nodes.get('templateInput').onchange({target:{files:[file],value:''}});
  assert.equal(downloads[2].filename,'Original_Confirmed_Data.xlsx');assert.match(nodes.get('noticeText').textContent,/2 members/);
+ // Reviewed-member export must use the uploaded original workbook, not the audit workbook.
+ nodes.get('reviewExportBtn').onclick();
+ assert.equal(nodes.get('exportScopeTitle').textContent,'Export reviewed members to Hivebrite');
+ assert.equal(nodes.get('exportAllBtn').textContent,'Export all 1 reviewed member');
+ nodes.get('exportAllBtn').onclick();
+ assert.equal(downloads.length,3,'Must wait for original XLSX, not generate an audit immediately');
+ await nodes.get('templateInput').onchange({target:{files:[file],value:''}});
+ assert.equal(downloads[3].filename,'Original_Confirmed_Data_1_Members.xlsx');
+ const reviewedParts=await template.readZip(new Uint8Array(await downloads[3].blob.arrayBuffer()));
+ assert.equal([...reviewedParts.keys()].filter(k=>/^xl\/worksheets\/[^/]+\.xml$/.test(k)).length,1);
+ const reviewedXml=new TextDecoder().decode(reviewedParts.get('xl/worksheets/sheet1.xml'));
+ assert.match(reviewedXml,/DEMO-002/);assert.doesNotMatch(reviewedXml,/DEMO-001/);
  // Verify unfetched members can also confirm skills and export them.
  nodes.get('manualSkills').onclick();
  nodes.get('reviewSkillInput').value='Python\nSQL';nodes.get('confirmSkills').onclick();
