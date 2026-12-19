@@ -5,6 +5,7 @@ const {exportConfirmedSkills,readZip}=require('../template-export.js');
   const members=[{id:'001'},{id:'002'},{id:'003'}],reviews=new Map([['001',['Python','SQL','python','A & B < C','=1+1']],['003',['JavaScript']]]);
   const row=(id,name,skill)=>HIVEBRITE_HEADERS.map(h=>h==='ID'?id:h==='First name'?name:h==='_e5916520_Skills'?skill:'');
   const workbook=makeWorkbook([{name:'Sheet',rows:[HIVEBRITE_HEADERS,row('002','Example Two','Old skill'),row('003','Example Three',''),row('001','Example One','Old skill')]},{name:'Notes',rows:[['Note'],['Must stay unchanged']]}]);
+  await assert.rejects(()=>exportConfirmedSkills(workbook,members,reviews,new Map(),{requireSingleSheet:true}),/original single-sheet Hivebrite/);
   let {bytes,confirmed,total}=await exportConfirmedSkills(workbook,members,reviews);
   assert.equal(confirmed,2);assert.equal(total,3);
   const before=await readZip(workbook),after=await readZip(bytes),sheet='xl/worksheets/sheet1.xml';

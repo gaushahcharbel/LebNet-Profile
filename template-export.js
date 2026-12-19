@@ -195,6 +195,10 @@ async function exportConfirmedSkills(bytes,members,reviews=new Map(),manualRevie
   if(requested!=null&&[...exportIds].some(id=>!excel.uniqueSkills(reviews.get(id)).length&&!manual.templateFields(manualReviews.get(id)).size))throw Error('A limited export can include only members with confirmed skills or exportable manual fields.');
   const limited=exportIds.size<roster.size;
   const parts=await readZip(bytes),sharedXml=parts.has('xl/sharedStrings.xml')?dec.decode(parts.get('xl/sharedStrings.xml')):null;
+  // The application's Hivebrite export requires the original single-sheet workbook.
+  // This also prevents an internal multi-sheet audit from being used as a template.
+  if(options.requireSingleSheet&&elements(dec.decode(parts.get('xl/workbook.xml')),'sheet').length!==1)
+    throw Error('Choose the original single-sheet Hivebrite XLSX. A multi-sheet review or audit report is not an import template.');
   const shared=sharedXml?elements(sharedXml,'si').map(m=>stringText(m[3])):[];
   const matches=[];
   for(const [name,data] of parts){
